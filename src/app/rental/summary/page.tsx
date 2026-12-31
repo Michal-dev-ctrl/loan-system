@@ -8,39 +8,18 @@ import { AppHeader } from "../../components/AppHeader";
 import { formatDisplayDate, formatHebrewDateShort } from "../../../lib/formatDate";
 import { createRentalApi, updateRentalApi } from "../../../lib/rentals/client";
 import type { SavedRental } from "../../../lib/rentals/types";
+import { normalizeIsraeliMobile } from "../../../lib/rentals/phone";
 import { buildReceiptContent } from "../../../lib/email/buildReceipt";
-
-const EMAIL_DOMAINS = [
-  "gmail.com",
-  "walla.co.il",
-  "yahoo.com",
-  "012.net.il",
-  "bezeqint.net",
-  "hotmail.com",
-  "outlook.com",
-  "icloud.com",
-];
-
-const PHONE_PREFIXES = ["050", "051", "052", "053", "054", "055", "056", "058", "059"];
 
 export default function SummaryPage() {
   const router = useRouter();
   const { draft, updateSummary, resetDraft } = useRentalDraft();
   const { savedId, notes, extraChargeAmount } = draft;
-  const [contactSendType, setContactSendType] = useState<"email" | "phone">("email");
-  const [emailLocal, setEmailLocal] = useState("");
-  const [emailDomain, setEmailDomain] = useState(EMAIL_DOMAINS[0]);
-  const [phonePrefix, setPhonePrefix] = useState(PHONE_PREFIXES[0]);
-  const [phoneRest, setPhoneRest] = useState("");
   const [isSendingEmail, setIsSendingEmail] = useState(false);
-  const [emailSendMessage, setEmailSendMessage] = useState<"success" | "error" | null>(null);
-  const [lastSentTo, setLastSentTo] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
   const [finishFailed, setFinishFailed] = useState(false);
-  const allowCustomEmail =
-    process.env.NEXT_PUBLIC_RECEIPT_ALLOW_CUSTOM_TO === "true";
 
   const donation = draft.deposit.donationAmount;
   const depositAmount = draft.deposit.depositAmount;
@@ -158,25 +137,17 @@ export default function SummaryPage() {
 
   const sendReceiptEmail = async (rental: SavedRental): Promise<{
     ok: boolean;
-    sentTo?: string;
     error?: string;
   }> => {
-    const customerEmail =
-      allowCustomEmail && emailLocal.trim()
-        ? `${emailLocal.trim()}@${emailDomain}`
-        : undefined;
     try {
       const res = await fetch("/api/send-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rentalId: rental.id, to: customerEmail }),
+        body: JSON.stringify({ rentalId: rental.id }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
-        return {
-          ok: true,
-          sentTo: typeof data.sentTo === "string" ? data.sentTo : undefined,
-        };
+        return { ok: true };
       }
       return { ok: false, error: data?.error || "שליחת המייל נכשלה" };
     } catch {
@@ -184,38 +155,16 @@ export default function SummaryPage() {
     }
   };
 
-  const handleSaveAndEmail = async () => {
-    const rental = await saveRental();
-    if (!rental) return;
-    if (typeof window === "undefined") return;
-
-    if (contactSendType === "phone") {
-      const receipt = buildReceiptContent(rental, catalog);
-      const digits = phoneRest.replace(/\D/g, "");
-      const fullPhone = phonePrefix + digits;
-      if (fullPhone.length >= 10) {
-        const encodedText = encodeURIComponent(receipt.text);
-        window.open(`https://wa.me/972${fullPhone.slice(1)}?text=${encodedText}`, "_blank");
-        return;
-      }
-      alert("נא להזין מספר טלפון מלא (7 ספרות אחרי הקידומת).");
+  const handleWhatsApp = async () => {
+    const phone = normalizeIsraeliMobile(draft.personal.phone1);
+    if (!phone) {
+      alert("מספר הטלפון של הלקוחה לא תקין. אפשר לתקן אותו בפרטים האישיים.");
       return;
     }
-
-    setEmailSendMessage(null);
-    setIsSendingEmail(true);
-    try {
-      const result = await sendReceiptEmail(rental);
-      if (result.ok) {
-        setEmailSendMessage("success");
-        setLastSentTo(result.sentTo || null);
-      } else {
-        setEmailSendMessage("error");
-        alert(result.error || "שליחת המייל נכשלה. נסי שוב או בדקי את ההגדרות.");
-      }
-    } finally {
-      setIsSendingEmail(false);
-    }
+    const rental = await saveRental();
+    if (!rental) return;
+    const text = encodeURIComponent(buildReceiptContent(rental, catalog).text);
+    window.open(`https://wa.me/972${phone.slice(1)}?text=${text}`, "_blank");
   };
 
   const handleFinish = async () => {
@@ -226,10 +175,7 @@ export default function SummaryPage() {
     setIsSendingEmail(true);
     const result = await sendReceiptEmail(rental);
     setIsSendingEmail(false);
-    if (result.ok) {
-      setLastSentTo(result.sentTo || null);
-      setEmailSendMessage("success");
-    } else {
+    if (!result.ok) {
       alert(
         (result.error || "שליחת הקבלה למייל נכשלה") +
           "\n\nההזמנה עצמה נשמרה, אבל הקבלה לא נשלחה. אפשר לנסות שוב, או לשלוח אותה ב־WhatsApp.",
@@ -256,6 +202,8 @@ export default function SummaryPage() {
       `/rental/confirmation?id=${id}${receiptSent ? "&sent=1" : ""}`,
     );
   };
+
+  const busy = isSaving || isSendingEmail;
 
   const rentalItemsForDisplay = catalog.filter(
     (item) => (draft.items[item.id] || 0) > 0
@@ -495,124 +443,51 @@ export default function SummaryPage() {
           </div>
         </section>
 
-        <section className="mt-6 print:hidden rounded-xl border border-brand-soft/50 bg-white p-4 text-right">
-          <div className="flex flex-col gap-4">
+        <section className="mt-8 print:hidden">
+          <button
+            type="button"
+            onClick={handleFinish}
+            disabled={busy}
+            className="w-full rounded-xl bg-brand py-4 text-center text-lg font-bold text-white shadow-[0_2px_12px_rgba(200,90,108,0.35)] hover:bg-brand-dark transition-colors disabled:opacity-70"
+          >
+            {busy ? "שומר…" : "סיום ושמירת ההזמנה"}
+          </button>
+          <p className="mt-2 text-center text-xs text-zinc-500">
+            ההזמנה תישמר וקבלה תישלח למייל הגמ״ח
+          </p>
+          {finishFailed && (
             <button
               type="button"
-              onClick={handleSaveAndPrint}
-              disabled={isSaving}
-              className="w-full rounded-xl border-2 border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 hover:border-zinc-300 transition-colors disabled:opacity-70"
+              onClick={handleFinishWithoutEmail}
+              disabled={busy}
+              className="mt-3 w-full rounded-xl border border-zinc-300 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
             >
-              {isSaving ? "שומר…" : "שמירה + הדפסה"}
+              סיום בלי לשלוח מייל
             </button>
+          )}
 
-            <div className="space-y-3">
-              <label className="block text-xs font-medium text-zinc-600">
-                שליחת קבלה במייל או ב־WhatsApp
-              </label>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => setContactSendType("email")}
-                  className={`flex-1 rounded-lg py-2 text-xs font-medium transition-colors ${contactSendType === "email" ? "bg-brand text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}
-                >
-                  מייל
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setContactSendType("phone")}
-                  className={`flex-1 rounded-lg py-2 text-xs font-medium transition-colors ${contactSendType === "phone" ? "bg-brand text-white" : "bg-zinc-100 text-zinc-600 hover:bg-zinc-200"}`}
-                >
-                  WhatsApp
-                </button>
-              </div>
-              {contactSendType === "email" ? (
-                <div className="space-y-2">
-                  <div className="rounded-xl border border-brand-soft/60 bg-brand-soft/20 px-3 py-2.5 text-right text-xs text-brand-dark">
-                    הקבלה תישלח למייל הגמ״ח
-                  </div>
-                  {allowCustomEmail ? (
-                    <div className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand/20 focus-within:border-brand" dir="ltr">
-                      <input
-                        type="text"
-                        value={emailLocal}
-                        onChange={(e) => setEmailLocal(e.target.value)}
-                        placeholder="שם משתמש"
-                        className="flex-1 min-w-[80px] px-3 py-2.5 text-sm text-foreground placeholder:text-zinc-400 border-0 bg-transparent text-left"
-                      />
-                      <span className="text-zinc-500 px-0.5">@</span>
-                      <select
-                        value={emailDomain}
-                        onChange={(e) => setEmailDomain(e.target.value)}
-                        className="rounded-none border-0 bg-zinc-50 px-3 py-2.5 text-sm text-foreground border-l border-zinc-200"
-                      >
-                        {EMAIL_DOMAINS.map((d) => (
-                          <option key={d} value={d}>{d}</option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-zinc-500 text-right leading-relaxed">
-                      כדי לשלוח קבלה ללקוחה, בחרי WhatsApp.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div dir="rtl" className="flex gap-2 rounded-xl border border-zinc-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand/20 focus-within:border-brand">
-                  <select
-                    value={phonePrefix}
-                    onChange={(e) => setPhonePrefix(e.target.value)}
-                    className="border-0 bg-zinc-50 px-3 py-2.5 text-sm text-foreground border-l border-zinc-200 shrink-0"
-                  >
-                    {PHONE_PREFIXES.map((p) => (
-                      <option key={p} value={p}>{p}</option>
-                    ))}
-                  </select>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    value={phoneRest}
-                    onChange={(e) => setPhoneRest(e.target.value.replace(/\D/g, "").slice(0, 7))}
-                    placeholder="XXX-XXXX"
-                    className="flex-1 min-w-0 px-3 py-2.5 text-sm text-foreground placeholder:text-zinc-400 border-0 text-right"
-                  />
-                </div>
-              )}
-              {emailSendMessage === "success" && (
-                <p className="text-center text-sm font-medium text-green-600 mb-2">
-                  הקבלה נשלחה ל־{lastSentTo || "מייל הגמ״ח"}
-                </p>
-              )}
+          <div className="mt-6 border-t border-zinc-200 pt-4">
+            <p className="text-center text-xs font-medium text-zinc-500">
+              לא חובה, לפני הסיום:
+            </p>
+            <div className="mt-3 flex gap-3">
               <button
                 type="button"
-                onClick={handleSaveAndEmail}
-                disabled={isSendingEmail || isSaving}
-                className="w-full rounded-xl bg-brand py-2.5 text-sm font-semibold text-white shadow-[0_2px_8px_rgba(200,90,108,0.25)] hover:bg-brand-dark transition-colors disabled:opacity-70 disabled:cursor-not-allowed"
+                onClick={handleSaveAndPrint}
+                disabled={busy}
+                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
               >
-                {isSendingEmail || isSaving ? "שומר / שולח…" : "שמירה + שליחת קבלה"}
+                הדפסה
+              </button>
+              <button
+                type="button"
+                onClick={handleWhatsApp}
+                disabled={busy}
+                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
+              >
+                קבלה ללקוחה ב־WhatsApp
               </button>
             </div>
-
-              <button
-                type="button"
-                onClick={handleFinish}
-                disabled={isSaving || isSendingEmail}
-                className="w-full rounded-xl bg-brand py-3.5 text-center text-sm font-bold text-white shadow-[0_2px_12px_rgba(200,90,108,0.35)] hover:bg-brand-dark transition-colors mt-1 disabled:opacity-70"
-              >
-                {isSaving || isSendingEmail
-                  ? "שומר ושולח קבלה…"
-                  : "סיום ההזמנה + שליחת קבלה למייל"}
-              </button>
-              {finishFailed && (
-                <button
-                  type="button"
-                  onClick={handleFinishWithoutEmail}
-                  disabled={isSaving || isSendingEmail}
-                  className="w-full rounded-xl border border-zinc-300 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
-                >
-                  סיום ההזמנה בלי לשלוח מייל
-                </button>
-              )}
           </div>
         </section>
         </div>
