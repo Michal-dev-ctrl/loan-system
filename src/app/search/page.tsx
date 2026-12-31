@@ -172,6 +172,12 @@ export default function SearchPage() {
           <p className="mt-2 text-center text-sm text-brand-dark">
             חיפוש לפי שם, טלפון או מספר הזמנה · הנתונים נשמרים בשרת לכל המחשבים
           </p>
+          <Link
+            href="/rental/personal-details"
+            className="mt-4 block w-full rounded-xl border-2 border-brand/50 bg-white py-3 text-center text-sm font-semibold text-brand-dark hover:bg-brand-soft"
+          >
+            + הזמנה חדשה
+          </Link>
 
           {needsBlobSetup && (
             <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-right text-sm text-amber-950">

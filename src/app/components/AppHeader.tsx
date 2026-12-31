@@ -26,7 +26,7 @@ export function AppHeader({ backHref, backLabel, rightSlot }: AppHeaderProps) {
               height={100}
               className="h-14 w-auto min-h-[52px] object-contain sm:h-16 sm:min-h-[60px]"
             />
-            <span className="hidden text-base font-semibold text-brand-dark sm:inline">עמוד ראשי</span>
+            <span className="text-sm font-semibold text-brand-dark sm:text-base">עמוד ראשי</span>
           </Link>
           {backHref && backLabel && (
             <Link

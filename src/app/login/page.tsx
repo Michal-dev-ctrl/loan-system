@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { AppHeader } from "../components/AppHeader";
 import { safeNextPath } from "../../lib/auth/token";
 import { LoginForm } from "./LoginForm";
@@ -22,6 +23,15 @@ export default async function LoginPage({
             החיפוש וההחזרות פתוחים לצוות בלבד
           </p>
           <LoginForm nextPath={nextPath} />
+          <p className="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600">
+            להזמנה חדשה לא צריך סיסמה
+          </p>
+          <Link
+            href="/rental/personal-details"
+            className="mt-3 block w-full rounded-xl border-2 border-brand/50 bg-white py-3 text-center font-semibold text-brand-dark hover:bg-brand-soft"
+          >
+            + הזמנה חדשה
+          </Link>
         </div>
       </main>
     </div>
