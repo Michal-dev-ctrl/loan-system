@@ -43,9 +43,10 @@ export async function PATCH(request: Request, { params }: Params) {
 
     const patch = (await request.json()) as UpdateRentalInput;
     if (!staff) {
-      // החזרה ונזקים – לצוות בלבד
+      // החזרה, נזקים וסימון פיקדון – לצוות בלבד
       delete patch.returnCompleted;
       delete patch.returnDetails;
+      delete patch.depositStatus;
     }
     const rental = await updateRental(rentalId, patch);
     if (!rental) {

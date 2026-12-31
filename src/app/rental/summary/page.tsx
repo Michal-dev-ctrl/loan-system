@@ -8,7 +8,9 @@ import { AppHeader } from "../../components/AppHeader";
 import { formatDisplayDate, formatHebrewDateShort } from "../../../lib/formatDate";
 import { createRentalApi, updateRentalApi } from "../../../lib/rentals/client";
 import type { SavedRental } from "../../../lib/rentals/types";
-import { normalizeIsraeliMobile } from "../../../lib/rentals/phone";
+import { isValidIsraeliMobile } from "../../../lib/rentals/phone";
+import { whatsappUrl } from "../../../lib/rentals/reminder";
+import { calculateTotals } from "../../../lib/rentals/totals";
 import { buildReceiptContent } from "../../../lib/email/buildReceipt";
 
 export default function SummaryPage() {
@@ -23,60 +25,13 @@ export default function SummaryPage() {
 
   const donation = draft.deposit.donationAmount;
   const depositAmount = draft.deposit.depositAmount;
-  const purchaseTotal = useMemo(
-    () =>
-      catalog
-        .filter((i) => i.category === "purchase")
-        .reduce((sum, item) => {
-          const qty = draft.items[item.id] || 0;
-          return sum + qty * item.price;
-        }, 0),
-    [draft.items]
-  );
-
-  const { rentalTotal, effectiveRentalTotal, chuppahCoveredByDonation } = useMemo(() => {
-    // פריטי השכרה בתשלום (כרגע מזוודת חופה בלבד)
-    const paidRentalItems = catalog.filter(
-      (i) => i.category !== "purchase" && i.price > 0,
-    );
-
-    const baseRental = paidRentalItems.reduce((sum, item) => {
-      const qty = draft.items[item.id] || 0;
-      return sum + qty * item.price;
-    }, 0);
-
-    const chuppahItem = catalog.find((i) => i.id === "extra-chuppah-kit");
-    const chuppahPrice = chuppahItem?.price ?? 0;
-    const chuppahQty = draft.items["extra-chuppah-kit"] || 0;
-    const chuppahTotal = chuppahQty * chuppahPrice;
-
-    // האם קיימים פריטי השכרה נוספים בכלל (גם אם מחירם 0), חוץ ממזוודת חופה
-    const anyOtherRentalItems = catalog.some((item) => {
-      if (item.id === "extra-chuppah-kit") return false;
-      if (item.category === "purchase") return false;
-      const qty = draft.items[item.id] || 0;
-      return qty > 0;
-    });
-
-    // הכלל: רק אם לוקחים *רק* מזוודת חופה (בלי שום אביזר השכרה נוסף כלל)
-    // והתרומה מכסה – לא גובים 60 ש"ח נוספים עבור המזוודה
-    const chuppahOnlyRental = chuppahTotal > 0 && !anyOtherRentalItems;
-    const coveredByDonation =
-      chuppahOnlyRental && draft.deposit.donationAmount >= chuppahPrice;
-
-    return {
-      rentalTotal: baseRental,
-      effectiveRentalTotal: coveredByDonation ? 0 : baseRental,
-      chuppahCoveredByDonation: coveredByDonation,
-    };
-  }, [draft.items, draft.deposit.donationAmount]);
-
-  const totalToPayNow =
-    donation +
-    purchaseTotal +
-    effectiveRentalTotal +
-    (draft.deposit.option === "cash" ? depositAmount : 0) +
-    (extraChargeAmount > 0 ? extraChargeAmount : 0);
+  const {
+    purchaseTotal,
+    rentalTotal: effectiveRentalTotal,
+    rentalTotalBeforeCover: rentalTotal,
+    chuppahCoveredByDonation,
+    totalToPayNow,
+  } = useMemo(() => calculateTotals(draft), [draft]);
 
   const fullName = `${draft.personal.firstName} ${draft.personal.lastName}`.trim();
 
@@ -156,15 +111,14 @@ export default function SummaryPage() {
   };
 
   const handleWhatsApp = async () => {
-    const phone = normalizeIsraeliMobile(draft.personal.phone1);
-    if (!phone) {
+    if (!isValidIsraeliMobile(draft.personal.phone1)) {
       alert("מספר הטלפון של הלקוחה לא תקין. אפשר לתקן אותו בפרטים האישיים.");
       return;
     }
     const rental = await saveRental();
     if (!rental) return;
-    const text = encodeURIComponent(buildReceiptContent(rental, catalog).text);
-    window.open(`https://wa.me/972${phone.slice(1)}?text=${text}`, "_blank");
+    const { text } = buildReceiptContent(rental, catalog);
+    window.open(whatsappUrl(rental.personal.phone1, text)!, "_blank");
   };
 
   const handleFinish = async () => {

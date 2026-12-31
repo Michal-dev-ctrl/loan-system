@@ -31,8 +31,6 @@ export default function DepositPage() {
     router.push("/rental/dates");
   };
 
-  const totalForDisplay =
-    draft.deposit.depositAmount + draft.deposit.donationAmount;
 
   return (
     <div className="app-page text-foreground">
@@ -124,7 +122,7 @@ export default function DepositPage() {
             {option === "cheque" && <div>פיקדון בצ&apos;ק (לא מחושב כסכום לתשלום במזומן).</div>}
             <div className="mt-2 font-semibold">
               סה&quot;כ משוער לתשלום עכשיו:{" "}
-              {option === "cash" ? `${totalForDisplay} ₪` : "60 ₪ (תרומה)"}
+              {option === "cash" ? "1060 ₪" : "60 ₪ (תרומה)"}
             </div>
           </div>
 
