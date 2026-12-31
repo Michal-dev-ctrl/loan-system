@@ -63,3 +63,20 @@ export function missingResendKeyMessage(): string {
     "מהאתר resend.com → API Keys, ואז Redeploy."
   );
 }
+
+export function explainResendError(
+  message: string | undefined,
+  destination: string,
+): string {
+  const raw = message?.trim() || "";
+  if (/testing emails|verify a domain/i.test(raw)) {
+    return (
+      `חשבון המיילים (Resend) לא מורשה לשלוח אל ${destination}. ` +
+      "צריך מפתח RESEND_API_KEY מחשבון Resend שנפתח עם אותו מייל. מעדכנים אותו ב־Vercel ואז Redeploy."
+    );
+  }
+  if (/api key/i.test(raw)) {
+    return "מפתח Resend לא תקין. צרי מפתח חדש ב־resend.com ועדכני RESEND_API_KEY ב־Vercel.";
+  }
+  return raw ? `שליחת המייל נכשלה: ${raw}` : "שליחת המייל נכשלה";
+}

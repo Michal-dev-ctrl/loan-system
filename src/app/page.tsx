@@ -1,8 +1,10 @@
 import Link from "next/link";
+import { ClearRentalDraft } from "./components/ClearRentalDraft";
 
 export default function Home() {
   return (
     <div className="min-h-screen bg-gradient-to-b from-brand-soft via-[#fef5f7] to-white text-foreground flex flex-col">
+      <ClearRentalDraft />
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-lg">
           <div className="rounded-3xl border border-brand-soft bg-white px-6 py-8 sm:px-10 sm:py-10 flex flex-col items-center text-center shadow-[0_8px_30px_rgba(200,90,108,0.12)]">

@@ -8,7 +8,6 @@ import { AppHeader } from "../../components/AppHeader";
 import { formatDisplayDate, formatHebrewDateShort } from "../../../lib/formatDate";
 import { createRentalApi, updateRentalApi } from "../../../lib/rentals/client";
 import type { SavedRental } from "../../../lib/rentals/types";
-import { DEFAULT_RECEIPT_TO } from "../../../lib/email/receipt";
 import { buildReceiptContent } from "../../../lib/email/buildReceipt";
 
 const EMAIL_DOMAINS = [
@@ -26,8 +25,8 @@ const PHONE_PREFIXES = ["050", "051", "052", "053", "054", "055", "056", "058", 
 
 export default function SummaryPage() {
   const router = useRouter();
-  const { draft, resetDraft } = useRentalDraft();
-  const [savedId, setSavedId] = useState<string | null>(null);
+  const { draft, updateSummary, resetDraft } = useRentalDraft();
+  const { savedId, notes, extraChargeAmount } = draft;
   const [contactSendType, setContactSendType] = useState<"email" | "phone">("email");
   const [emailLocal, setEmailLocal] = useState("");
   const [emailDomain, setEmailDomain] = useState(EMAIL_DOMAINS[0]);
@@ -36,11 +35,10 @@ export default function SummaryPage() {
   const [isSendingEmail, setIsSendingEmail] = useState(false);
   const [emailSendMessage, setEmailSendMessage] = useState<"success" | "error" | null>(null);
   const [lastSentTo, setLastSentTo] = useState<string | null>(null);
-  const [notes, setNotes] = useState("");
-  const [extraChargeAmount, setExtraChargeAmount] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isFinishing, setIsFinishing] = useState(false);
+  const [finishFailed, setFinishFailed] = useState(false);
   const allowCustomEmail =
     process.env.NEXT_PUBLIC_RECEIPT_ALLOW_CUSTOM_TO === "true";
 
@@ -135,7 +133,7 @@ export default function SummaryPage() {
       const rental = savedId
         ? await updateRentalApi(savedId, payload)
         : await createRentalApi(payload);
-      setSavedId(rental.id);
+      updateSummary({ savedId: rental.id });
       return rental;
     } catch (error) {
       const message =
@@ -163,30 +161,24 @@ export default function SummaryPage() {
     sentTo?: string;
     error?: string;
   }> => {
-    const receipt = buildReceiptContent(rental, catalog);
+    const customerEmail =
+      allowCustomEmail && emailLocal.trim()
+        ? `${emailLocal.trim()}@${emailDomain}`
+        : undefined;
     try {
       const res = await fetch("/api/send-receipt", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          to: DEFAULT_RECEIPT_TO,
-          subject: receipt.subject,
-          text: receipt.text,
-          html: receipt.html,
-        }),
+        body: JSON.stringify({ rentalId: rental.id, to: customerEmail }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.success) {
         return {
           ok: true,
-          sentTo:
-            typeof data.sentTo === "string" ? data.sentTo : DEFAULT_RECEIPT_TO,
+          sentTo: typeof data.sentTo === "string" ? data.sentTo : undefined,
         };
       }
-      return {
-        ok: false,
-        error: data?.error || "שליחת המייל נכשלה",
-      };
+      return { ok: false, error: data?.error || "שליחת המייל נכשלה" };
     } catch {
       return { ok: false, error: "שגיאה בשליחת המייל" };
     }
@@ -216,7 +208,7 @@ export default function SummaryPage() {
       const result = await sendReceiptEmail(rental);
       if (result.ok) {
         setEmailSendMessage("success");
-        setLastSentTo(result.sentTo || DEFAULT_RECEIPT_TO);
+        setLastSentTo(result.sentTo || null);
       } else {
         setEmailSendMessage("error");
         alert(result.error || "שליחת המייל נכשלה. נסי שוב או בדקי את ההגדרות.");
@@ -235,24 +227,34 @@ export default function SummaryPage() {
     const result = await sendReceiptEmail(rental);
     setIsSendingEmail(false);
     if (result.ok) {
-      setLastSentTo(result.sentTo || DEFAULT_RECEIPT_TO);
+      setLastSentTo(result.sentTo || null);
       setEmailSendMessage("success");
     } else {
       alert(
         (result.error || "שליחת הקבלה למייל נכשלה") +
-          "\nההזמנה נשמרה. אפשר לשלוח שוב מהכפתור «שמירה + שליחת קבלה».",
+          "\n\nההזמנה עצמה נשמרה, אבל הקבלה לא נשלחה. אפשר לנסות שוב, או לשלוח אותה ב־WhatsApp.",
       );
+      // נשארים בעמוד, כדי שלא יוצג "הקבלה נשלחה" כשהיא לא נשלחה
+      setFinishFailed(true);
+      return;
     }
 
+    goToConfirmation(rental, true);
+  };
+
+  const handleFinishWithoutEmail = async () => {
+    const rental = await saveRental();
+    if (rental) goToConfirmation(rental, false);
+  };
+
+  const goToConfirmation = (rental: SavedRental, receiptSent: boolean) => {
     // מונע redirect לפרטים אישיים בגלל איפוס הטיוטה
     setIsFinishing(true);
     resetDraft();
     const id = encodeURIComponent(String(rental.id));
-    if (typeof window !== "undefined") {
-      window.location.assign(`/rental/confirmation?id=${id}`);
-      return;
-    }
-    router.replace(`/rental/confirmation?id=${id}`);
+    window.location.assign(
+      `/rental/confirmation?id=${id}${receiptSent ? "&sent=1" : ""}`,
+    );
   };
 
   const rentalItemsForDisplay = catalog.filter(
@@ -424,7 +426,7 @@ export default function SummaryPage() {
           <div className="space-y-2">
             <textarea
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
+              onChange={(e) => updateSummary({ notes: e.target.value })}
               rows={3}
               className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-right resize-none"
               placeholder=""
@@ -439,7 +441,9 @@ export default function SummaryPage() {
                 value={extraChargeAmount || ""}
                 onChange={(e) => {
                   const val = parseFloat(e.target.value);
-                  setExtraChargeAmount(Number.isNaN(val) ? 0 : Math.max(0, val));
+                  updateSummary({
+                    extraChargeAmount: Number.isNaN(val) ? 0 : Math.max(0, val),
+                  });
                 }}
                 className="w-full sm:w-40 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-left font-semibold"
                 placeholder="לדוגמה: 50"
@@ -525,10 +529,7 @@ export default function SummaryPage() {
               {contactSendType === "email" ? (
                 <div className="space-y-2">
                   <div className="rounded-xl border border-brand-soft/60 bg-brand-soft/20 px-3 py-2.5 text-right text-xs text-brand-dark">
-                    הקבלה תישלח אל:{" "}
-                    <span className="font-semibold" dir="ltr">
-                      {DEFAULT_RECEIPT_TO}
-                    </span>
+                    הקבלה תישלח למייל הגמ״ח
                   </div>
                   {allowCustomEmail ? (
                     <div className="flex flex-wrap items-center gap-1 rounded-xl border border-zinc-200 bg-white overflow-hidden focus-within:ring-2 focus-within:ring-brand/20 focus-within:border-brand" dir="ltr">
@@ -552,9 +553,7 @@ export default function SummaryPage() {
                     </div>
                   ) : (
                     <p className="text-[11px] text-zinc-500 text-right leading-relaxed">
-                      כרגע Resend מאפשר שליחה רק למייל של החשבון (בלי דומיין
-                      בתשלום). בעתיד, אחרי אימות דומיין ב־resend.com/domains,
-                      אפשר יהיה להפעיל שליחה למיילים אחרים.
+                      כדי לשלוח קבלה ללקוחה, בחרי WhatsApp.
                     </p>
                   )}
                 </div>
@@ -581,7 +580,7 @@ export default function SummaryPage() {
               )}
               {emailSendMessage === "success" && (
                 <p className="text-center text-sm font-medium text-green-600 mb-2">
-                  הקבלה נשלחה ל־{lastSentTo || DEFAULT_RECEIPT_TO}
+                  הקבלה נשלחה ל־{lastSentTo || "מייל הגמ״ח"}
                 </p>
               )}
               <button
@@ -604,6 +603,16 @@ export default function SummaryPage() {
                   ? "שומר ושולח קבלה…"
                   : "סיום ההזמנה + שליחת קבלה למייל"}
               </button>
+              {finishFailed && (
+                <button
+                  type="button"
+                  onClick={handleFinishWithoutEmail}
+                  disabled={isSaving || isSendingEmail}
+                  className="w-full rounded-xl border border-zinc-300 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
+                >
+                  סיום ההזמנה בלי לשלוח מייל
+                </button>
+              )}
           </div>
         </section>
         </div>

@@ -9,6 +9,7 @@ function ConfirmationContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { resetDraft } = useRentalDraft();
+  const receiptSent = searchParams.get("sent") === "1";
   const orderId = (searchParams.get("id") || "").trim();
 
   useEffect(() => {
@@ -63,7 +64,9 @@ function ConfirmationContent() {
         )}
 
         <p className="mt-3 text-sm text-zinc-500">
-          הקבלה נשלחה למייל הגמ״ח
+          {receiptSent
+            ? "הקבלה נשלחה למייל הגמ״ח"
+            : "הקבלה לא נשלחה במייל"}
         </p>
 
         <p className="mt-6 text-sm text-zinc-500">

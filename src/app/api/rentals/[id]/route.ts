@@ -5,6 +5,11 @@ import {
   updateRental,
 } from "../../../../lib/rentals/store";
 import type { UpdateRentalInput } from "../../../../lib/rentals/types";
+import {
+  canEditOrder,
+  isStaff,
+  unauthorized,
+} from "../../../../lib/auth/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,6 +17,7 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, { params }: Params) {
+  if (!(await isStaff())) return unauthorized();
   try {
     const { id } = await params;
     const rental = await getRentalById(decodeURIComponent(id));
@@ -31,8 +37,17 @@ export async function GET(_request: Request, { params }: Params) {
 export async function PATCH(request: Request, { params }: Params) {
   try {
     const { id } = await params;
+    const rentalId = decodeURIComponent(id);
+    const staff = await isStaff();
+    if (!staff && !(await canEditOrder(rentalId))) return unauthorized();
+
     const patch = (await request.json()) as UpdateRentalInput;
-    const rental = await updateRental(decodeURIComponent(id), patch);
+    if (!staff) {
+      // החזרה ונזקים – לצוות בלבד
+      delete patch.returnCompleted;
+      delete patch.returnDetails;
+    }
+    const rental = await updateRental(rentalId, patch);
     if (!rental) {
       return NextResponse.json({ error: "הזמנה לא נמצאה" }, { status: 404 });
     }
@@ -46,6 +61,7 @@ export async function PATCH(request: Request, { params }: Params) {
 }
 
 export async function DELETE(_request: Request, { params }: Params) {
+  if (!(await isStaff())) return unauthorized();
   try {
     const { id } = await params;
     const ok = await deleteRental(decodeURIComponent(id));
