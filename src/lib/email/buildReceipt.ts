@@ -20,6 +20,20 @@ function formatDisplayDate(iso: string): string {
   return `${d}-${m}-${yy}`;
 }
 
+/** שעת יצירה נשמרת ב־UTC; מציגים לפי ישראל, אחרת אחרי חצות מופיע תאריך של אתמול */
+function formatCreatedDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return formatDisplayDate(
+    new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Jerusalem",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date),
+  );
+}
+
 function depositLabel(option: SavedRental["deposit"]["option"]): string {
   return option === "cheque" ? "צ'ק פיקדון + תרומה" : "פיקדון מזומן + תרומה";
 }
@@ -63,7 +77,7 @@ export function buildReceiptContent(
 ): BuiltReceipt {
   const customerEmail = options?.customerEmail?.trim() || null;
   const items = selectedItems(rental, catalog);
-  const created = formatDisplayDate(rental.createdAt);
+  const created = formatCreatedDate(rental.createdAt);
   const fullName =
     `${rental.personal.firstName} ${rental.personal.lastName}`.trim();
 
@@ -131,104 +145,100 @@ export function buildReceiptContent(
   textLines.push("תודה ובהצלחה!");
   textLines.push('גמ"ח אור לכלה שמחת "יום טוב"');
 
+  // Gmail מוחק את <html dir> ו־<body>, לכן הכיוון מוגדר על כל אלמנט
+  const rtl = "direction:rtl;text-align:right;";
+  const cell = `${rtl}padding:7px 0;border-bottom:1px solid #f3e6e9;vertical-align:top;`;
+  const row = (label: string, value: string, ltr = false) => `
+        <tr>
+          <td dir="rtl" style="${cell}color:#777;width:40%;">${escapeHtml(label)}</td>
+          <td dir="rtl" style="${cell}font-weight:bold;">${
+            ltr ? `<span dir="ltr">${escapeHtml(value)}</span>` : escapeHtml(value)
+          }</td>
+        </tr>`;
+  const section = (title: string, rows: string) => `
+      <h3 dir="rtl" style="${rtl}margin:22px 0 4px;color:#c85a6c;font-size:16px;">${title}</h3>
+      <table role="presentation" dir="rtl" width="100%" cellpadding="0" cellspacing="0" style="direction:rtl;width:100%;border-collapse:collapse;font-size:14px;">${rows}
+      </table>`;
+
+  const itemHead = `${rtl}padding:8px;background:#f7f2f3;font-size:13px;`;
+  const itemCell = `${rtl}padding:8px;border-bottom:1px solid #f3e6e9;`;
   const itemRowsHtml =
     items.length === 0
-      ? `<tr><td colspan="3" style="padding:8px;border-bottom:1px solid #eee;">לא נבחרו פריטים</td></tr>`
+      ? `<tr><td dir="rtl" colspan="3" style="${itemCell}">לא נבחרו פריטים</td></tr>`
       : items
           .map(
-            (row) => `
+            (item) => `
         <tr>
-          <td style="padding:8px;border-bottom:1px solid #eee;">${escapeHtml(row.name)}</td>
-          <td style="padding:8px;border-bottom:1px solid #eee;text-align:center;">${row.qty}</td>
-          <td style="padding:8px;border-bottom:1px solid #eee;text-align:left;" dir="ltr">${
-            row.price > 0 ? `${row.lineTotal} ₪` : "—"
-          }</td>
+          <td dir="rtl" style="${itemCell}">${escapeHtml(item.name)}</td>
+          <td dir="rtl" style="${itemCell}text-align:center;font-weight:bold;">${item.qty}</td>
+          <td dir="rtl" style="${itemCell}">${item.price > 0 ? `${item.lineTotal} ₪` : "השאלה"}</td>
         </tr>`,
           )
           .join("");
 
+  const extraCharge = rental.extraChargeAmount ?? 0;
   const html = `<!DOCTYPE html>
 <html lang="he" dir="rtl">
 <head><meta charset="utf-8" /></head>
-<body style="margin:0;padding:0;background:#f7f2f3;font-family:Arial,Helvetica,sans-serif;color:#222;">
-  <div style="max-width:560px;margin:24px auto;background:#fff;border:1px solid #f0d6db;border-radius:12px;overflow:hidden;">
-    <div style="background:#c85a6c;color:#fff;padding:20px 24px;text-align:center;">
-      <div style="font-size:20px;font-weight:bold;">גמ&quot;ח אור לכלה שמחת &quot;יום טוב&quot;</div>
-      <div style="margin-top:6px;font-size:14px;">סיכום הזמנה וקבלה</div>
+<body style="margin:0;padding:0;background:#f7f2f3;">
+<div dir="rtl" style="${rtl}background:#f7f2f3;padding:16px 8px;font-family:Arial,Helvetica,sans-serif;color:#222;line-height:1.5;">
+  <div dir="rtl" style="${rtl}max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #f0d6db;border-radius:12px;overflow:hidden;">
+    <div dir="rtl" style="direction:rtl;background:#c85a6c;color:#ffffff;padding:20px 24px;text-align:center;">
+      <div dir="rtl" style="font-size:20px;font-weight:bold;">גמ״ח אור לכלה שמחת ״יום טוב״</div>
+      <div dir="rtl" style="margin-top:6px;font-size:14px;">סיכום הזמנה וקבלה</div>
     </div>
-    <div style="padding:20px 24px;font-size:14px;line-height:1.6;">
-      ${
-        customerEmail
-          ? `<p style="margin:0 0 12px;color:#666;">מייל לקוח (לתיעוד): <span dir="ltr">${escapeHtml(customerEmail)}</span></p>`
-          : ""
-      }
-      <p style="margin:0 0 4px;"><strong>מספר הזמנה:</strong> ${escapeHtml(String(rental.id))}</p>
-      <p style="margin:0 0 16px;"><strong>תאריך יצירה:</strong> ${escapeHtml(created || rental.createdAt)}</p>
-
-      <h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">פרטי לקוח</h3>
-      <p style="margin:0 0 4px;">שם: ${escapeHtml(fullName)}</p>
-      <p style="margin:0 0 4px;">טלפון 1: <span dir="ltr">${escapeHtml(rental.personal.phone1)}</span></p>
-      ${
-        rental.personal.phone2
-          ? `<p style="margin:0 0 16px;">טלפון 2: <span dir="ltr">${escapeHtml(rental.personal.phone2)}</span></p>`
-          : `<div style="height:12px"></div>`
-      }
-
-      <h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">פיקדון ותרומה</h3>
-      <p style="margin:0 0 4px;">סוג: ${escapeHtml(depositLabel(rental.deposit.option))}</p>
-      <p style="margin:0 0 4px;">סכום פיקדון: ${rental.deposit.depositAmount} ₪</p>
-      <p style="margin:0 0 16px;">תרומה: ${rental.deposit.donationAmount} ₪</p>
-
-      <h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">תאריכים</h3>
-      <p style="margin:0 0 4px;">לקיחה: ${escapeHtml(formatDisplayDate(rental.dates.pickupDate))}</p>
-      <p style="margin:0 0 16px;">החזרה: ${escapeHtml(formatDisplayDate(rental.dates.returnDate))}</p>
-
-      <h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">ציוד ופריטים</h3>
-      <table style="width:100%;border-collapse:collapse;margin-bottom:16px;font-size:13px;">
-        <thead>
-          <tr style="background:#f7f2f3;">
-            <th style="padding:8px;text-align:right;">פריט</th>
-            <th style="padding:8px;text-align:center;">כמות</th>
-            <th style="padding:8px;text-align:left;">סה״כ</th>
-          </tr>
-        </thead>
-        <tbody>${itemRowsHtml}</tbody>
-      </table>
-
-      ${
+    <div dir="rtl" style="${rtl}padding:4px 24px 24px;">${section(
+      "פרטי ההזמנה",
+      row("מספר הזמנה", String(rental.id)) +
+        row("תאריך יצירה", created || rental.createdAt) +
+        row("תאריך לקיחה", formatDisplayDate(rental.dates.pickupDate)) +
+        row("תאריך החזרה", formatDisplayDate(rental.dates.returnDate)),
+    )}${section(
+      "פרטי לקוח",
+      row("שם", fullName) +
+        row("טלפון 1", rental.personal.phone1, true) +
+        (rental.personal.phone2
+          ? row("טלפון 2", rental.personal.phone2, true)
+          : "") +
+        (customerEmail ? row("מייל לקוח (לתיעוד)", customerEmail, true) : ""),
+    )}
+      <h3 dir="rtl" style="${rtl}margin:22px 0 8px;color:#c85a6c;font-size:16px;">ציוד ופריטים</h3>
+      <table dir="rtl" width="100%" cellpadding="0" cellspacing="0" style="direction:rtl;width:100%;border-collapse:collapse;font-size:14px;">
+        <tr>
+          <th dir="rtl" style="${itemHead}">פריט</th>
+          <th dir="rtl" style="${itemHead}text-align:center;">כמות</th>
+          <th dir="rtl" style="${itemHead}">סכום</th>
+        </tr>${itemRowsHtml}
+      </table>${
         rental.notes?.trim()
-          ? `<h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">פרטים נוספים</h3>
-             <p style="margin:0 0 16px;white-space:pre-wrap;">${escapeHtml(rental.notes.trim())}</p>`
+          ? `
+      <h3 dir="rtl" style="${rtl}margin:22px 0 4px;color:#c85a6c;font-size:16px;">פרטים נוספים</h3>
+      <div dir="rtl" style="${rtl}font-size:14px;white-space:pre-wrap;">${escapeHtml(rental.notes.trim())}</div>`
           : ""
-      }
-
-      <h3 style="margin:0 0 8px;color:#c85a6c;font-size:15px;">סכומים</h3>
-      <p style="margin:0 0 4px;">תרומה: ${rental.totals.donation} ₪</p>
-      ${
-        rental.deposit.option === "cash"
-          ? `<p style="margin:0 0 4px;">פיקדון מזומן: ${rental.totals.depositAmount} ₪</p>`
-          : ""
-      }
-      <p style="margin:0 0 4px;">רכישת מוצרים: ${rental.totals.purchaseTotal} ₪</p>
-      ${
-        rental.totals.rentalTotal > 0
-          ? `<p style="margin:0 0 4px;">השכרת ציוד: ${rental.totals.rentalTotal} ₪</p>`
-          : ""
-      }
-      ${
-        typeof rental.extraChargeAmount === "number" &&
-        rental.extraChargeAmount > 0
-          ? `<p style="margin:0 0 4px;">חיוב נוסף: ${rental.extraChargeAmount} ₪</p>`
-          : ""
-      }
-      <p style="margin:12px 0 0;font-size:16px;font-weight:bold;color:#c85a6c;">
-        סה&quot;כ לתשלום עכשיו: ${rental.totals.totalToPayNow} ₪
-      </p>
+      }${section(
+        "תשלום",
+        row("סוג פיקדון", depositLabel(rental.deposit.option)) +
+          row("תרומה", `${rental.totals.donation} ₪`) +
+          (rental.deposit.option === "cash"
+            ? row("פיקדון מזומן", `${rental.totals.depositAmount} ₪`)
+            : "") +
+          (rental.totals.purchaseTotal > 0
+            ? row("רכישת מוצרים", `${rental.totals.purchaseTotal} ₪`)
+            : "") +
+          (rental.totals.rentalTotal > 0
+            ? row("השכרת ציוד", `${rental.totals.rentalTotal} ₪`)
+            : "") +
+          (extraCharge > 0 ? row("חיוב נוסף", `${extraCharge} ₪`) : ""),
+      )}
+      <div dir="rtl" style="direction:rtl;margin-top:18px;padding:14px;background:#fdf1f3;border-radius:8px;text-align:center;font-size:18px;font-weight:bold;color:#c85a6c;">
+        סה״כ לתשלום עכשיו: ${rental.totals.totalToPayNow} ₪
+      </div>
     </div>
-    <div style="padding:14px 24px;background:#faf7f8;color:#666;font-size:12px;text-align:center;">
-      תודה ובהצלחה · גמ&quot;ח אור לכלה שמחת &quot;יום טוב&quot;
+    <div dir="rtl" style="direction:rtl;padding:14px 24px;background:#faf7f8;color:#666;font-size:12px;text-align:center;">
+      תודה ובהצלחה · גמ״ח אור לכלה שמחת ״יום טוב״
     </div>
   </div>
+</div>
 </body>
 </html>`;
 
