@@ -1,6 +1,18 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  ReactNode,
+} from "react";
+import {
+  clearStoredDraft,
+  readStoredDraft,
+  writeStoredDraft,
+} from "../../lib/rentals/draftStorage";
 
 type PersonalDetails = {
   firstName: string;
@@ -31,7 +43,16 @@ type RentalDraft = {
   deposit: DepositDetails;
   dates: DatesDetails;
   items: ItemsSelection;
+  notes: string;
+  extraChargeAmount: number;
+  /** מספר ההזמנה אם כבר נשמרה, כדי שרענון לא ייצור הזמנה כפולה */
+  savedId: string | null;
 };
+
+type SummaryDetails = Pick<
+  RentalDraft,
+  "notes" | "extraChargeAmount" | "savedId"
+>;
 
 type RentalContextValue = {
   draft: RentalDraft;
@@ -39,6 +60,7 @@ type RentalContextValue = {
   updateDeposit: (update: Partial<DepositDetails>) => void;
   updateDates: (update: Partial<DatesDetails>) => void;
   setItemQuantity: (itemId: string, quantity: number) => void;
+  updateSummary: (update: Partial<SummaryDetails>) => void;
   resetDraft: () => void;
 };
 
@@ -61,12 +83,27 @@ const defaultDraft: RentalDraft = {
     returnDate: "",
   },
   items: {},
+  notes: "",
+  extraChargeAmount: 0,
+  savedId: null,
 };
 
 const RentalContext = createContext<RentalContextValue | undefined>(undefined);
 
 export function RentalProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<RentalDraft>(defaultDraft);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    setDraft(readStoredDraft(defaultDraft));
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    if (draft === defaultDraft) clearStoredDraft();
+    else writeStoredDraft(draft);
+  }, [draft, ready]);
 
   const updatePersonal = useCallback((update: Partial<PersonalDetails>) => {
     setDraft((prev) => ({
@@ -108,7 +145,12 @@ export function RentalProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
+  const updateSummary = useCallback((update: Partial<SummaryDetails>) => {
+    setDraft((prev) => ({ ...prev, ...update }));
+  }, []);
+
   const resetDraft = useCallback(() => {
+    clearStoredDraft();
     setDraft(defaultDraft);
   }, []);
 
@@ -120,10 +162,12 @@ export function RentalProvider({ children }: { children: ReactNode }) {
         updateDeposit,
         updateDates,
         setItemQuantity,
+        updateSummary,
         resetDraft,
       }}
     >
-      {children}
+      {/* מחכים לטיוטה השמורה, אחרת עמוד הסיכום מפנה בטעות להתחלה */}
+      {ready ? children : null}
     </RentalContext.Provider>
   );
 }

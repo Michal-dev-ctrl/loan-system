@@ -5,6 +5,14 @@ export const LOCAL_STORAGE_KEY = "event_rentals";
 async function parseJson<T>(res: Response): Promise<T> {
   const data = (await res.json().catch(() => ({}))) as T & { error?: string };
   if (!res.ok) {
+    if (
+      (data as { loginRequired?: boolean }).loginRequired &&
+      !window.location.pathname.startsWith("/rental")
+    ) {
+      window.location.assign(
+        `/login?next=${encodeURIComponent(window.location.pathname)}`,
+      );
+    }
     throw new Error(
       (data as { error?: string }).error || `בקשה נכשלה (${res.status})`,
     );
@@ -28,29 +36,6 @@ function isCloudStorageMissingError(message: string): boolean {
 function writeLocalRentals(rentals: SavedRental[]): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(rentals));
-}
-
-function nextLocalId(existing: SavedRental[]): string {
-  const maxId = existing.reduce((max, rental) => {
-    const num = parseInt(String(rental.id), 10);
-    return !Number.isNaN(num) && num > max ? num : max;
-  }, 0);
-  return String(maxId + 1);
-}
-
-function saveLocalCreate(
-  input: Omit<SavedRental, "id" | "createdAt"> & { id?: string },
-): SavedRental {
-  const existing = readLocalRentals();
-  const id = input.id?.trim() || nextLocalId(existing);
-  const rental: SavedRental = {
-    ...input,
-    id,
-    createdAt: new Date().toISOString(),
-  };
-  existing.push(rental);
-  writeLocalRentals(existing);
-  return rental;
 }
 
 function saveLocalUpdate(
@@ -79,34 +64,17 @@ export async function fetchRentals(): Promise<{
     needsBlobSetup?: boolean;
   };
 }> {
-  let serverRentals: SavedRental[] = [];
-  let store:
-    | {
-        backend: string;
-        durable: boolean;
-        needsBlobSetup?: boolean;
-      }
-    | undefined;
-
-  try {
-    const res = await fetch("/api/rentals", { cache: "no-store" });
-    const data = await parseJson<{
-      rentals: SavedRental[];
-      store?: {
-        backend: string;
-        durable: boolean;
-        needsBlobSetup?: boolean;
-      };
-    }>(res);
-    serverRentals = data.rentals || [];
-    store = data.store;
-  } catch {
-    store = {
-      backend: "local",
-      durable: false,
-      needsBlobSetup: true,
+  const res = await fetch("/api/rentals", { cache: "no-store" });
+  const data = await parseJson<{
+    rentals: SavedRental[];
+    store?: {
+      backend: string;
+      durable: boolean;
+      needsBlobSetup?: boolean;
     };
-  }
+  }>(res);
+  const serverRentals = data.rentals || [];
+  const store = data.store;
 
   const localRentals = readLocalRentals();
   const byId = new Map<string, SavedRental>();
@@ -146,21 +114,14 @@ export async function fetchRental(id: string): Promise<SavedRental | null> {
 export async function createRentalApi(
   rental: Omit<SavedRental, "id" | "createdAt"> & { id?: string },
 ): Promise<SavedRental> {
-  try {
-    const res = await fetch("/api/rentals", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(rental),
-    });
-    const data = await parseJson<{ rental: SavedRental }>(res);
-    return data.rental;
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (isCloudStorageMissingError(message)) {
-      return saveLocalCreate(rental);
-    }
-    throw error;
-  }
+  // בלי שמירה חלופית בדפדפן: אם השרת לא שמר, חייבים לדעת על זה
+  const res = await fetch("/api/rentals", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(rental),
+  });
+  const data = await parseJson<{ rental: SavedRental }>(res);
+  return data.rental;
 }
 
 export async function updateRentalApi(
@@ -186,20 +147,6 @@ export async function updateRentalApi(
     if (isCloudStorageMissingError(message)) {
       const updated = saveLocalUpdate(id, patch);
       if (updated) return updated;
-      if (patch.personal && patch.dates && patch.deposit && patch.totals) {
-        return saveLocalCreate({
-          personal: patch.personal,
-          deposit: patch.deposit,
-          dates: patch.dates,
-          items: patch.items || {},
-          totals: patch.totals,
-          notes: patch.notes,
-          extraChargeAmount: patch.extraChargeAmount,
-          returnCompleted: patch.returnCompleted,
-          returnDetails: patch.returnDetails,
-          id,
-        });
-      }
       throw new Error(
         "לא ניתן לעדכן את ההזמנה במחשב הזה. נסי לשמור מחדש את ההזמנה.",
       );

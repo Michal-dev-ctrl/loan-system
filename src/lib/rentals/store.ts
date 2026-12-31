@@ -226,6 +226,14 @@ export async function deleteRental(id: string): Promise<boolean> {
   return true;
 }
 
+function sameCustomer(a: SavedRental, b: SavedRental): boolean {
+  return (
+    a.personal?.firstName === b.personal?.firstName &&
+    a.personal?.lastName === b.personal?.lastName &&
+    a.personal?.phone1 === b.personal?.phone1
+  );
+}
+
 export async function upsertMany(incoming: SavedRental[]): Promise<{
   imported: number;
   skipped: number;
@@ -242,11 +250,18 @@ export async function upsertMany(incoming: SavedRental[]): Promise<{
       skipped += 1;
       continue;
     }
-    if (byId.has(id)) {
+    const alreadySaved = Array.from(byId.values()).some(
+      (r) => r.createdAt === rental.createdAt && sameCustomer(r, rental),
+    );
+    if (alreadySaved) {
       skipped += 1;
       continue;
     }
-    byId.set(id, { ...rental, id });
+    // אותו מספר אבל הזמנה אחרת (כל מחשב מספר לבד) – מקבלת מספר חדש ולא נמחקת
+    const freeId = byId.has(id)
+      ? nextRentalId(Array.from(byId.values()))
+      : id;
+    byId.set(freeId, { ...rental, id: freeId });
     imported += 1;
   }
 

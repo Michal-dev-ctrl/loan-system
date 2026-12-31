@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { catalog } from "../../rental/items/catalog";
 import {
-  getConfiguredReceiptTo,
+  canEditOrder,
+  isStaff,
+  unauthorized,
+} from "../../../lib/auth/server";
+import { buildReceiptContent } from "../../../lib/email/buildReceipt";
+import { getRentalById } from "../../../lib/rentals/store";
+import {
+  explainResendError,
   missingResendKeyMessage,
   resolveReceiptDestination,
 } from "../../../lib/email/receipt";
@@ -20,63 +28,49 @@ const FROM =
   "גמ״ח אור לכלה <onboarding@resend.dev>";
 
 export async function POST(request: Request) {
-  const resend = getResendClient();
-  if (!resend) {
-    return NextResponse.json(
-      { error: missingResendKeyMessage() },
-      { status: 500 },
-    );
-  }
-
   try {
-    const body = await request.json();
-    const { to, subject, text, html } = body as {
-      to?: string;
-      subject?: string;
-      text?: string;
-      html?: string;
-    };
+    const body = (await request.json()) as { rentalId?: unknown; to?: unknown };
+    const rentalId =
+      typeof body.rentalId === "string" ? body.rentalId.trim() : "";
+    if (!rentalId) {
+      return NextResponse.json({ error: "חסר מספר הזמנה" }, { status: 400 });
+    }
+    if (!(await isStaff()) && !(await canEditOrder(rentalId))) {
+      return unauthorized();
+    }
 
-    const requested =
-      typeof to === "string" && to.trim().includes("@") ? to.trim() : undefined;
-
-    const { to: destination, customerEmail, usedCustomTo } =
-      resolveReceiptDestination(requested);
-
-    if (!destination.includes("@")) {
+    const resend = getResendClient();
+    if (!resend) {
       return NextResponse.json(
-        { error: "לא הוגדרה כתובת מייל לקבלת קבלות" },
+        { error: missingResendKeyMessage() },
         { status: 500 },
       );
     }
 
-    const subjectStr =
-      typeof subject === "string" && subject.trim() ? subject : "קבלה";
-    let textStr = typeof text === "string" ? text : "";
-    if (customerEmail && textStr && !textStr.includes(customerEmail)) {
-      textStr = `מייל לקוח (לתיעוד): ${customerEmail}\n\n${textStr}`;
-    }
-    if (!textStr.trim()) {
-      return NextResponse.json(
-        { error: "חסר תוכן הקבלה לשליחה" },
-        { status: 400 },
-      );
+    // הקבלה נבנית מההזמנה השמורה, ולא מטקסט שנשלח מהדפדפן
+    const rental = await getRentalById(rentalId);
+    if (!rental) {
+      return NextResponse.json({ error: "הזמנה לא נמצאה" }, { status: 404 });
     }
 
-    const htmlStr = typeof html === "string" && html.trim() ? html : undefined;
+    const requested = typeof body.to === "string" ? body.to : undefined;
+    const { to: destination, customerEmail } =
+      resolveReceiptDestination(requested);
+    const receipt = buildReceiptContent(rental, catalog, { customerEmail });
 
     const { data, error } = await resend.emails.send({
       from: FROM,
       to: [destination],
-      subject: subjectStr,
-      text: textStr,
-      ...(htmlStr ? { html: htmlStr } : {}),
+      subject: receipt.subject,
+      text: receipt.text,
+      html: receipt.html,
     });
 
     if (error) {
+      console.error("Resend refused the receipt", error);
       return NextResponse.json(
-        { error: error.message || "שליחת המייל נכשלה" },
-        { status: 500 },
+        { error: explainResendError(error.message, destination) },
+        { status: 502 },
       );
     }
 
@@ -84,11 +78,12 @@ export async function POST(request: Request) {
       success: true,
       id: data?.id,
       sentTo: destination,
-      usedCustomTo,
-      defaultTo: getConfiguredReceiptTo(),
     });
   } catch (e) {
-    const message = e instanceof Error ? e.message : "שגיאה לא צפויה";
-    return NextResponse.json({ error: message }, { status: 500 });
+    console.error("POST /api/send-receipt failed", e);
+    return NextResponse.json(
+      { error: "שליחת המייל נכשלה. נסי שוב." },
+      { status: 500 },
+    );
   }
 }
