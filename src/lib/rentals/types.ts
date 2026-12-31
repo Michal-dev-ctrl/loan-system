@@ -46,6 +46,12 @@ export type ReturnDetails = {
   damageBreakdown: DamageLine[];
 };
 
+/** ריק = עוד לא סומן שהפיקדון התקבל */
+export type DepositStatus = {
+  receivedAt?: string;
+  returnedAt?: string;
+};
+
 export type SavedRental = {
   id: string;
   createdAt: string;
@@ -58,11 +64,12 @@ export type SavedRental = {
   extraChargeAmount?: number;
   returnCompleted?: boolean;
   returnDetails?: ReturnDetails;
+  depositStatus?: DepositStatus;
 };
 
 export type CreateRentalInput = Omit<
   SavedRental,
-  "id" | "createdAt" | "returnCompleted" | "returnDetails"
+  "id" | "createdAt" | "returnCompleted" | "returnDetails" | "depositStatus"
 > & {
   id?: string;
 };

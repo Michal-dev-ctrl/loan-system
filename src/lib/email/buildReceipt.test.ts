@@ -60,7 +60,21 @@ describe("buildReceiptContent", () => {
     assert.match(receipt.html, /dir="rtl"/);
     assert.match(receipt.html, /מצנח/);
     assert.match(receipt.html, /a@b.com/);
-    assert.match(receipt.html, /סה&quot;כ לתשלום עכשיו/);
+    assert.match(receipt.html, /סה״כ לתשלום עכשיו/);
+  });
+
+  it("keeps RTL after Gmail strips html and body", () => {
+    const { html } = buildReceiptContent(rental, catalog);
+    const inner = html.split(/<body[^>]*>/)[1].split("</body>")[0].trim();
+    assert.match(inner, /^<div dir="rtl" style="direction:rtl/);
+  });
+
+  it("shows the creation date in Israel time", () => {
+    const { text } = buildReceiptContent(
+      { ...rental, createdAt: "2026-12-31T23:35:00.000Z" },
+      catalog,
+    );
+    assert.match(text, /תאריך יצירה: 01-01-27/);
   });
 
   it("lists every selected equipment line in the body", () => {

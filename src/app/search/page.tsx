@@ -12,7 +12,9 @@ import {
   LOCAL_STORAGE_KEY,
   migrateLocalRentals,
   readLocalRentals,
+  updateRentalApi,
 } from "../../lib/rentals/client";
+import { returnReminderUrl } from "../../lib/rentals/reminder";
 import { filterRentals } from "../../lib/rentals/search";
 import type { SavedRental } from "../../lib/rentals/types";
 
@@ -131,6 +133,30 @@ export default function SearchPage() {
     }
   };
 
+  const handleDepositStep = async (rental: SavedRental) => {
+    const status = rental.depositStatus ?? {};
+    if (
+      status.returnedAt &&
+      !confirm("לבטל את הסימון שהפיקדון הוחזר ללקוחה?")
+    ) {
+      return;
+    }
+    const now = new Date().toISOString();
+    const depositStatus = status.returnedAt
+      ? { receivedAt: status.receivedAt }
+      : status.receivedAt
+        ? { ...status, returnedAt: now }
+        : { receivedAt: now };
+    try {
+      const updated = await updateRentalApi(rental.id, { depositStatus });
+      const next = allRentals.map((r) => (r.id === updated.id ? updated : r));
+      setAllRentals(next);
+      setResults(applyFilter(next, searchTextRef.current));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "עדכון הפיקדון נכשל");
+    }
+  };
+
   const handleMigrateLocal = async () => {
     if (localPending.length === 0) return;
     setMigrating(true);
@@ -172,6 +198,12 @@ export default function SearchPage() {
           <p className="mt-2 text-center text-sm text-brand-dark">
             חיפוש לפי שם, טלפון או מספר הזמנה · הנתונים נשמרים בשרת לכל המחשבים
           </p>
+          <Link
+            href="/rental/personal-details"
+            className="mt-4 block w-full rounded-xl border-2 border-brand/50 bg-white py-3 text-center text-sm font-semibold text-brand-dark hover:bg-brand-soft"
+          >
+            + הזמנה חדשה
+          </Link>
 
           {needsBlobSetup && (
             <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-right text-sm text-amber-950">
@@ -342,6 +374,11 @@ export default function SearchPage() {
                       `${rental.personal?.firstName ?? ""} ${rental.personal?.lastName ?? ""}`.trim() ||
                       "ללא שם";
                     const isCompleted = rental.returnCompleted === true;
+                    const reminderUrl = isCompleted
+                      ? null
+                      : returnReminderUrl(rental);
+                    const depositReceived = !!rental.depositStatus?.receivedAt;
+                    const depositReturned = !!rental.depositStatus?.returnedAt;
                     return (
                       <li
                         key={rental.id}
@@ -433,6 +470,55 @@ export default function SearchPage() {
                               </button>
                             </div>
                           </div>
+                        </div>
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/70 pt-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2 text-zinc-700">
+                            <span>
+                              פיקדון (
+                              {rental.deposit?.option === "cash"
+                                ? "מזומן"
+                                : "צ׳ק"}
+                              ):{" "}
+                              <strong>
+                                {depositReturned
+                                  ? "הוחזר ללקוחה ✓"
+                                  : depositReceived
+                                    ? "אצלנו"
+                                    : "לא סומן שהתקבל"}
+                              </strong>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => void handleDepositStep(rental)}
+                              className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+                            >
+                              {depositReturned
+                                ? "ביטול הסימון"
+                                : depositReceived
+                                  ? "סימון שהוחזר"
+                                  : "סימון שהתקבל"}
+                            </button>
+                          </div>
+                          {!isCompleted && (
+                            <div className="flex items-center gap-2">
+                              <Link
+                                href={`/edit/${encodeURIComponent(rental.id)}`}
+                                className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+                              >
+                                עריכה
+                              </Link>
+                              {reminderUrl && (
+                                <a
+                                  href={reminderUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800 hover:bg-emerald-100"
+                                >
+                                  תזכורת ב־WhatsApp
+                                </a>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </li>
                     );
