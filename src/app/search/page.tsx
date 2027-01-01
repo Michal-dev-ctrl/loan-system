@@ -133,20 +133,22 @@ export default function SearchPage() {
     }
   };
 
-  const handleDepositStep = async (rental: SavedRental) => {
-    const status = rental.depositStatus ?? {};
-    if (
-      status.returnedAt &&
-      !confirm("לבטל את הסימון שהפיקדון הוחזר ללקוחה?")
-    ) {
-      return;
-    }
+  const handleDepositChange = async (
+    rental: SavedRental,
+    field: "receivedAt" | "returnedAt",
+    checked: boolean,
+  ) => {
     const now = new Date().toISOString();
-    const depositStatus = status.returnedAt
-      ? { receivedAt: status.receivedAt }
-      : status.receivedAt
-        ? { ...status, returnedAt: now }
-        : { receivedAt: now };
+    // ביטול "קיבלנו" מבטל גם "החזרנו"
+    const depositStatus =
+      field === "receivedAt"
+        ? checked
+          ? { receivedAt: now }
+          : {}
+        : {
+            receivedAt: rental.depositStatus?.receivedAt ?? now,
+            ...(checked ? { returnedAt: now } : {}),
+          };
     try {
       const updated = await updateRentalApi(rental.id, { depositStatus });
       const next = allRentals.map((r) => (r.id === updated.id ? updated : r));
@@ -472,32 +474,47 @@ export default function SearchPage() {
                           </div>
                         </div>
                         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-200/70 pt-2 text-xs">
-                          <div className="flex flex-wrap items-center gap-2 text-zinc-700">
-                            <span>
-                              פיקדון (
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-zinc-700">
+                            <span className="font-medium">
+                              פיקדון{" "}
                               {rental.deposit?.option === "cash"
                                 ? "מזומן"
                                 : "צ׳ק"}
-                              ):{" "}
-                              <strong>
-                                {depositReturned
-                                  ? "הוחזר ללקוחה ✓"
-                                  : depositReceived
-                                    ? "אצלנו"
-                                    : "לא סומן שהתקבל"}
-                              </strong>
+                              :
                             </span>
-                            <button
-                              type="button"
-                              onClick={() => void handleDepositStep(rental)}
-                              className="rounded-lg border border-zinc-300 bg-white px-2 py-1.5 font-medium text-zinc-700 hover:bg-zinc-50"
+                            <label className="flex cursor-pointer items-center gap-1.5 py-1">
+                              <input
+                                type="checkbox"
+                                className="h-5 w-5 accent-emerald-600"
+                                checked={depositReceived}
+                                onChange={(e) =>
+                                  void handleDepositChange(
+                                    rental,
+                                    "receivedAt",
+                                    e.target.checked,
+                                  )
+                                }
+                              />
+                              קיבלנו
+                            </label>
+                            <label
+                              className={`flex items-center gap-1.5 py-1 ${depositReceived ? "cursor-pointer" : "opacity-40"}`}
                             >
-                              {depositReturned
-                                ? "ביטול הסימון"
-                                : depositReceived
-                                  ? "סימון שהוחזר"
-                                  : "סימון שהתקבל"}
-                            </button>
+                              <input
+                                type="checkbox"
+                                className="h-5 w-5 accent-emerald-600"
+                                checked={depositReturned}
+                                disabled={!depositReceived}
+                                onChange={(e) =>
+                                  void handleDepositChange(
+                                    rental,
+                                    "returnedAt",
+                                    e.target.checked,
+                                  )
+                                }
+                              />
+                              החזרנו ללקוחה
+                            </label>
                           </div>
                           {!isCompleted && (
                             <div className="flex items-center gap-2">
