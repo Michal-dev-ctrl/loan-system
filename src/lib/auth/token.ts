@@ -11,6 +11,11 @@ export const ORDER_MAX_AGE_SECONDS = 60 * 60 * 6;
 export const MISSING_PASSWORD_MESSAGE =
   "עדיין לא הוגדרה סיסמה למערכת. ב־Vercel: Settings → Environment Variables → הוסיפי APP_PASSWORD, ואז Redeploy.";
 
+/** כבוי לבקשת הגמ״ח. להפעלה מחדש: REQUIRE_STAFF_LOGIN=true ב־Vercel ואז Redeploy */
+export function isLoginRequired(): boolean {
+  return process.env.REQUIRE_STAFF_LOGIN?.trim().toLowerCase() === "true";
+}
+
 export function getAppPassword(): string | null {
   return process.env.APP_PASSWORD?.trim() || null;
 }

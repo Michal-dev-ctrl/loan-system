@@ -5,11 +5,13 @@ import {
   ORDER_COOKIE,
   STAFF_COOKIE,
   getAppPassword,
+  isLoginRequired,
   verifyOrderToken,
   verifyStaffToken,
 } from "./token";
 
 export async function isStaff(): Promise<boolean> {
+  if (!isLoginRequired()) return true;
   const store = await cookies();
   return verifyStaffToken(store.get(STAFF_COOKIE)?.value);
 }
