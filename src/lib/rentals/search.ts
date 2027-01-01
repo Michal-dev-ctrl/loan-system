@@ -1,6 +1,6 @@
 import type { SavedRental } from "./types";
 
-/** Keep digits only so 055-677-1200 matches 0556771200 (and paste with hidden chars). */
+/** Keep digits only so 050-123-4567 matches 0501234567 (and paste with hidden chars). */
 export function digitsOnly(value: string | null | undefined): string {
   return String(value ?? "").replace(/\D/g, "");
 }

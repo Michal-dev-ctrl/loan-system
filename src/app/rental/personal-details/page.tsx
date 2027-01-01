@@ -20,7 +20,7 @@ export default function PersonalDetailsPage() {
     }
     if (!isValidIsraeliMobile(phone1) || !isValidIsraeliMobile(phone2)) {
       setPhoneError(
-        "נא להזין שני מספרי נייד ישראליים תקינים (למשל 055-677-1200)",
+        "נא להזין שני מספרי נייד ישראליים תקינים (למשל 050-0000000)",
       );
       return;
     }
@@ -94,7 +94,7 @@ export default function PersonalDetailsPage() {
                   updatePersonal({ phone1: e.target.value });
                 }}
                 className="mt-1 w-full rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-right text-foreground focus:border-brand focus:ring-2 focus:ring-brand/20"
-                placeholder="055-677-1200"
+                placeholder="050-0000000"
               />
             </div>
             <div>

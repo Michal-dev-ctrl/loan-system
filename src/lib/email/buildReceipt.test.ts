@@ -9,7 +9,7 @@ const rental: SavedRental = {
   personal: {
     firstName: "מיכל",
     lastName: "שי",
-    phone1: "0556771200",
+    phone1: "0501234567",
     phone2: "0524545458",
   },
   deposit: {
@@ -46,7 +46,7 @@ describe("buildReceiptContent", () => {
     assert.match(receipt.subject, /מערכת ההשאלה של גמ״ח אור לכלה/);
     assert.match(receipt.subject, /12/);
     assert.match(receipt.text, /מיכל שי/);
-    assert.match(receipt.text, /0556771200/);
+    assert.match(receipt.text, /0501234567/);
     assert.match(receipt.text, /מצנח/);
     assert.match(receipt.text, /דרבוקות/);
     assert.match(receipt.text, /הערה לבדיקה/);

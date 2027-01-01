@@ -18,7 +18,7 @@ function sample(overrides: Partial<SavedRental> = {}): SavedRental {
     personal: {
       firstName: "מיכל",
       lastName: "שי",
-      phone1: "0556771200",
+      phone1: "0501234567",
       phone2: "0524545458",
     },
     deposit: {
@@ -43,19 +43,19 @@ function sample(overrides: Partial<SavedRental> = {}): SavedRental {
 
 describe("digitsOnly / phone search", () => {
   it("strips dashes, spaces and invisible chars", () => {
-    assert.equal(digitsOnly("055-677-1200"), "0556771200");
-    assert.equal(digitsOnly("055 677 1200"), "0556771200");
-    assert.equal(digitsOnly("\u200e0556771200"), "0556771200");
+    assert.equal(digitsOnly("050-123-4567"), "0501234567");
+    assert.equal(digitsOnly("050 123 4567"), "0501234567");
+    assert.equal(digitsOnly("\u200e0501234567"), "0501234567");
   });
 
   it("finds rental by plain phone", () => {
     const rentals = [sample()];
-    assert.equal(filterRentals(rentals, "0556771200").length, 1);
+    assert.equal(filterRentals(rentals, "0501234567").length, 1);
   });
 
   it("finds rental by dashed phone", () => {
     const rentals = [sample()];
-    assert.equal(filterRentals(rentals, "055-677-1200").length, 1);
+    assert.equal(filterRentals(rentals, "050-123-4567").length, 1);
   });
 
   it("finds rental by name and order id", () => {
@@ -71,7 +71,7 @@ describe("digitsOnly / phone search", () => {
 
   it("matches reversed digit paste (RTL quirk)", () => {
     assert.equal(
-      rentalMatchesSearch(sample(), "0021776550"),
+      rentalMatchesSearch(sample(), "7654321050"),
       true,
     );
   });
@@ -79,8 +79,8 @@ describe("digitsOnly / phone search", () => {
 
 describe("Israeli mobile validation", () => {
   it("accepts valid mobiles with or without dashes", () => {
-    assert.equal(isValidIsraeliMobile("0556771200"), true);
-    assert.equal(isValidIsraeliMobile("055-677-1200"), true);
+    assert.equal(isValidIsraeliMobile("0501234567"), true);
+    assert.equal(isValidIsraeliMobile("050-123-4567"), true);
     assert.equal(normalizeIsraeliMobile("052-454-5458"), "0524545458");
   });
 

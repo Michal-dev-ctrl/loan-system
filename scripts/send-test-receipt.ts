@@ -8,7 +8,7 @@ const rental: SavedRental = {
   personal: {
     firstName: "בדיקה",
     lastName: "קבלה",
-    phone1: "0556771200",
+    phone1: "0501234567",
     phone2: "0524545458",
   },
   deposit: {
