@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppHeader } from "../components/AppHeader";
-import { safeNextPath } from "../../lib/auth/token";
+import { redirect } from "next/navigation";
+import { isLoginRequired, safeNextPath } from "../../lib/auth/token";
 import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage({
@@ -10,6 +11,8 @@ export default async function LoginPage({
 }) {
   const { next } = await searchParams;
   const nextPath = safeNextPath(typeof next === "string" ? next : null);
+
+  if (!isLoginRequired()) redirect(nextPath);
 
   return (
     <div className="app-page text-foreground">
