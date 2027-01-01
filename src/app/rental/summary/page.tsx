@@ -398,6 +398,29 @@ export default function SummaryPage() {
         </section>
 
         <section className="mt-8 print:hidden">
+          <div className="mb-5">
+            <p className="text-center text-xs font-medium text-zinc-500">
+              קבלה ללקוחה (לא חובה):
+            </p>
+            <div className="mt-3 flex gap-3">
+              <button
+                type="button"
+                onClick={handleSaveAndPrint}
+                disabled={busy}
+                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
+              >
+                הדפסה
+              </button>
+              <button
+                type="button"
+                onClick={handleWhatsApp}
+                disabled={busy}
+                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
+              >
+                שליחה ב־WhatsApp
+              </button>
+            </div>
+          </div>
           <button
             type="button"
             onClick={handleFinish}
@@ -419,30 +442,6 @@ export default function SummaryPage() {
               סיום בלי לשלוח מייל
             </button>
           )}
-
-          <div className="mt-6 border-t border-zinc-200 pt-4">
-            <p className="text-center text-xs font-medium text-zinc-500">
-              לא חובה, לפני הסיום:
-            </p>
-            <div className="mt-3 flex gap-3">
-              <button
-                type="button"
-                onClick={handleSaveAndPrint}
-                disabled={busy}
-                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
-              >
-                הדפסה
-              </button>
-              <button
-                type="button"
-                onClick={handleWhatsApp}
-                disabled={busy}
-                className="flex-1 rounded-xl border border-zinc-200 bg-white py-3 text-center text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:opacity-70"
-              >
-                קבלה ללקוחה ב־WhatsApp
-              </button>
-            </div>
-          </div>
         </section>
         </div>
       </main>
