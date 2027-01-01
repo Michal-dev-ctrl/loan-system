@@ -46,9 +46,8 @@ export type ReturnDetails = {
   damageBreakdown: DamageLine[];
 };
 
-/** ריק = עוד לא סומן שהפיקדון התקבל */
+/** ריק = הפיקדון עוד לא הוחזר ללקוחה */
 export type DepositStatus = {
-  receivedAt?: string;
   returnedAt?: string;
 };
 

@@ -133,22 +133,13 @@ export default function SearchPage() {
     }
   };
 
-  const handleDepositChange = async (
+  const handleDepositReturned = async (
     rental: SavedRental,
-    field: "receivedAt" | "returnedAt",
     checked: boolean,
   ) => {
-    const now = new Date().toISOString();
-    // ביטול "קיבלנו" מבטל גם "החזרנו"
-    const depositStatus =
-      field === "receivedAt"
-        ? checked
-          ? { receivedAt: now }
-          : {}
-        : {
-            receivedAt: rental.depositStatus?.receivedAt ?? now,
-            ...(checked ? { returnedAt: now } : {}),
-          };
+    const depositStatus = checked
+      ? { returnedAt: new Date().toISOString() }
+      : {};
     try {
       const updated = await updateRentalApi(rental.id, { depositStatus });
       const next = allRentals.map((r) => (r.id === updated.id ? updated : r));
@@ -379,7 +370,6 @@ export default function SearchPage() {
                     const reminderUrl = isCompleted
                       ? null
                       : returnReminderUrl(rental);
-                    const depositReceived = !!rental.depositStatus?.receivedAt;
                     const depositReturned = !!rental.depositStatus?.returnedAt;
                     return (
                       <li
@@ -486,29 +476,10 @@ export default function SearchPage() {
                               <input
                                 type="checkbox"
                                 className="h-5 w-5 accent-emerald-600"
-                                checked={depositReceived}
-                                onChange={(e) =>
-                                  void handleDepositChange(
-                                    rental,
-                                    "receivedAt",
-                                    e.target.checked,
-                                  )
-                                }
-                              />
-                              קיבלנו
-                            </label>
-                            <label
-                              className={`flex items-center gap-1.5 py-1 ${depositReceived ? "cursor-pointer" : "opacity-40"}`}
-                            >
-                              <input
-                                type="checkbox"
-                                className="h-5 w-5 accent-emerald-600"
                                 checked={depositReturned}
-                                disabled={!depositReceived}
                                 onChange={(e) =>
-                                  void handleDepositChange(
+                                  void handleDepositReturned(
                                     rental,
-                                    "returnedAt",
                                     e.target.checked,
                                   )
                                 }
